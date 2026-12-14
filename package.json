@@ -1,0 +1,17 @@
+{
+  "name": "group-bible-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "연제교회 소그룹 매일성경 — 자매님들이 링크로 함께 체크하는 공용 웹페이지",
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "python3 test/run_tests.py"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

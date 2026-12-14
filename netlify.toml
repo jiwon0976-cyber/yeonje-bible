@@ -1,0 +1,35 @@
+[build]
+  # 배포에는 index.html 과 bible-schedule.json 만 나갑니다.
+  # (함수 폴더가 publish 폴더 안에 들어가면 소스가 정적 파일로 함께 올라가므로 dist 로 복사해 내보냅니다.)
+  command = "mkdir -p dist && cp index.html bible-schedule.json dist/"
+  publish = "dist"
+  functions = "netlify/functions"
+
+# 화면은 /api/state 로 부르고, Netlify가 함수로 넘겨 줍니다.
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/bible-schedule.json"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"
