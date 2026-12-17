@@ -27,6 +27,7 @@
 ## 배포 (Vercel — 지금 쓰는 곳)
 
 무료(Hobby) 배포 한도가 하루 100회라, 매일 파일을 고쳐도 넉넉합니다.
+(GitHub `main`에 올리면 Vercel이 자동으로 다시 배포합니다.)
 
 1. GitHub `jiwon0976-cyber/yeonje-bible` 저장소를 Vercel에서 **Import** 합니다. (https://vercel.com/new)
    - 빌드 설정은 그대로 두고 **Deploy**를 누르면 됩니다. `vercel.json`이 `index.html`·`bible-schedule.json`만 `dist/`로 복사해 배포합니다
@@ -47,7 +48,7 @@ Vercel Blob 무료(Hobby) 한도는 **월 advanced 작업 2,000회(업로드·�
 그래서 Vercel판(`api/state.js`)은 **읽기는 달별 요약본 1개만 읽고**(simple 작업), 쓰기가 있을 때만 요약본을 고칩니다.
 (Netlify판은 목록 조회가 무료라 예전 방식을 그대로 둡니다.)
 
-## 배포 (Netlify — 다음 달 크레딧이 차면 쓸 수 있어요)
+## 배포 (Netlify — 다음 달 무료 크레딧이 다시 채워지면)
 
 Netlify 설정(`netlify.toml`, `netlify/functions/state.mjs`)은 지워지지 않고 그대로 남아 있습니다.
 
