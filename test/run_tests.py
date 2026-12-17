@@ -4,6 +4,7 @@
 화면: iPhone 사파리에서 쓰는 정적 페이지(index.html).
 API : Netlify Function(netlify/functions/state.mjs) — Blob 저장소는 스텁으로 바꿔 실행합니다.
 """
+import hashlib
 import json
 import os
 import re
@@ -54,6 +55,32 @@ check("365일 분량", len(data) == 365, len(data))
 check("12-14 = 아모스 3-5 / 요한1서 1 / 잠언 17", bykey.get("12-14") == ["아모스 3-5", "요한1서 1", "잠언 17"], bykey.get("12-14"))
 check("bible-schedule.json 도 같은 분량", json.load(open(os.path.join(ROOT, "bible-schedule.json"), encoding="utf-8")) == data)
 
+# 말씀 분량 → 대한성서공회 개역개정 본문
+BSK = "https://www.bskorea.or.kr/bible/korbibReadpage.php?version=GAE&book="
+books_path = os.path.join(ROOT, "bible-books.json")
+books = json.load(open(books_path, encoding="utf-8")) if os.path.exists(books_path) else []
+check("66권 표 파일", len(books) == 66, len(books))
+# 미니앱(bible-reading-build)에서 66권 전수 확인한 표와 같은 파일이어야 합니다.
+BOOKS_SHA = "8e87609fed82e988e863ad610fdf7f13a45f3fb56e5db4bf35f8a49aaebfa20d"
+sha = hashlib.sha256(open(books_path, "rb").read()).hexdigest() if os.path.exists(books_path) else ""
+check("66권 표가 미니앱 전수 검증본과 같음", sha == BOOKS_SHA, sha[:12])
+m_url = re.search(r"var READ_URLS = (\{.*?\});\n", page, re.S)
+check("READ_URLS 주입", bool(m_url))
+urls = json.loads(m_url.group(1)) if m_url else {}
+check("모든 분량(365일·771개)에 본문 주소", len(urls) == 771 and all(urls.get(p) for day in data for p in day["p"]), len(urls))
+check("본문 주소는 https 개역개정(GAE)", bool(urls) and all(u.startswith(BSK) and "chap=" in u for u in urls.values()))
+for passage, want in [
+    ("아모스 3-5", "amo&chap=3"), ("요한1서 1", "1jn&chap=1"), ("잠언 17", "pro&chap=17"),
+    ("시편 119", "psa&chap=119"), ("요한2서", "2jn&chap=1"), ("유다서", "jud&chap=1"),
+    ("요나 1-4", "jnh&chap=1"), ("오바댜 1", "oba&chap=1"), ("요한계시록 1718", "rev&chap=17"),
+]:
+    check("본문 주소 " + passage + " → " + want, urls.get(passage) == BSK + want, urls.get(passage))
+codes = {b["code"] for b in books}
+used_codes = {u[len(BSK):].split("&")[0] for u in urls.values()}
+check("주소의 책 코드는 66권 표 안", bool(used_codes) and used_codes <= codes, sorted(used_codes - codes))
+check("본문 링크는 새 탭 + noopener", '<a class="plink"' in page_script and 'target="_blank" rel="noopener"' in page_script)
+check("분량 글자 그대로 + '본문 →' 힌트", "'<span class=\"pgo\"" in page_script and "본문 →" in page_script)
+
 # 홀리바이블
 a_open = doc.xpath('//a[@id="linkOpen"]')
 check("#linkOpen 앵커 1개", len(a_open) == 1, len(a_open))
@@ -72,6 +99,11 @@ if a_y:
     check("연제교회 rel noopener", "noopener" in (y.get("rel") or ""), y.get("rel"))
 check("연제교회 주소로 날짜별 .htm 조립", "'http://yjiark.iptime.org/dbonp/' + mm + '.htm'" in page_script)
 check("연제교회 링크에 target=_blank 유지", "linkYonje" in page_script and "target" not in page_script.split("linkYonje")[1][:120])
+if a_y:
+    check("연제교회는 누르면 바로 열리는 링크(복사·가로채기 없음)",
+          not (a_y[0].get("onclick") or a_y[0].get("data-act") or a_y[0].get("href", "").startswith("#")),
+          a_y[0].attrib)
+    check("연제교회 href 는 http 주소", (a_y[0].get("href") or "").startswith("http://yjiark.iptime.org/dbonp/"), a_y[0].get("href"))
 
 # 실시간 공유 표시
 for wanted in ["livebar", "liveDot", "liveText", "syncText", "refreshBtn", "liveNote"]:
@@ -85,6 +117,14 @@ check("화면 복귀 시 새로고침", "visibilitychange" in page_script)
 check("이름 앞 체크 동그라미", "box.className = 'box'" in page_script and "data-act', 'toggle'" in page_script)
 check("카드 누르면 완료/미완료 (aria-pressed)", "aria-pressed" in page_script and "function toggleMember" in page_script)
 check("✎ 수정 · ✕ 빼기", "('이름 수정', 'edit'" in page_script and "('빼기', 'del'" in page_script)
+
+# 분량별 체크 (구약 · 신약 · 시편/잠언)
+check("분량 알약 버튼 CSS", ".mpills" in page and ".pill{" in page and ".pill.on" in page)
+check("분량별 체크 함수", "function togglePart" in page_script and "data-act', 'part'" in page_script)
+check("이름 동그라미는 한꺼번에", "function toggleMember" in page_script and "dropPartMask(S.view, id)" in page_script)
+check("세 분량이 차면 그날 완료", "mask === onesMask(partCount(iso))" in page_script)
+check("알약 라벨은 구약·신약·시편/잠언", "'시편·잠언'" in page_script and "function partLabels" in page_script)
+check("이 기기 저장에 분량별 키", "gbw_part_" in page_script)
 check("리마인드 문구는 미완료자만", "아직 체크 안 되신 '" in page_script)
 check("전원 완독 문구", "전원 완독했어요" in page_script)
 check("월별 달력", "function renderCalendar" in page_script and 'id="cal"' in page)
@@ -123,6 +163,12 @@ check("함수: export default handler", "export default async function handler" 
 check("함수: GET/POST 분기", "req.method === 'GET'" in func_src and "req.method === 'POST'" in func_src)
 check("함수: 날짜+사람 단위 키 (c/날짜/사람)",
       "'c/' + parsed.iso + '/' + memberId" in func_src, "check key")
+check("함수: 분량별 키 (q/날짜/사람/번호)",
+      "'q/' + parsed.iso + '/' + memberId + '/'" in func_src, "parts key")
+check("함수: 분량별 체크 op", "op === 'parts'" in func_src and "bad_parts" in func_src)
+check("함수: 분량 키는 목록만으로 읽음", "readMonthParts" in func_src and "listAll(store, prefix)" in func_src)
+check("함수: 다 켜지면 c/로 합침", "const allOn = flags.every" in func_src and "cKey" in func_src)
+check("함수: 예전 '1' 체크와 호환", "c/" in func_src and "parts: parts" in func_src)
 check("함수: 통째 덮어쓰기 없음 (한 키 set/delete)",
       "await store.set(key, '1')" in func_src and "await store.delete(key)" in func_src)
 check("함수: 사진 보관 기간 정리", "prunePhotos" in func_src and "PHOTO_KEEP_DAYS" in func_src)
@@ -418,6 +464,100 @@ T('I6 서버에 반영', __DB.checks[todayISO() + '/m3'] === '1');
 T('I7 배지 복구', el('liveText').textContent === '실시간 공유 중', el('liveText').textContent);
 """, db=DB_FIRST, label="I 끊김·재전송")
 
+# ── N. 본문 링크 · 분량 알약 ──────────────────────────
+js_run(r"""
+var __R = [];
+function T(n, c, e) { __R.push({name: n, ok: !!c, extra: (e === undefined ? '' : String(e))}); }
+selectDate('2026-12-14');
+var h = el('readings').innerHTML;
+T('N1 세 분량 모두 본문 링크', (h.split('class="plink"').length - 1) === 3, h.slice(0, 160));
+T('N2 아모스 3-5 → amo 3장', h.indexOf('book=amo&amp;chap=3') > 0, h.slice(0, 220));
+T('N3 요한1서 1 → 1jn 1장', h.indexOf('book=1jn&amp;chap=1') > 0);
+T('N4 잠언 17 → pro 17장', h.indexOf('book=pro&amp;chap=17') > 0);
+T('N5 새 탭 + noopener', h.indexOf('target="_blank" rel="noopener"') > 0);
+T('N6 분량 글자·본문 힌트 그대로', h.indexOf('아모스 3-5') > 0 && h.indexOf('본문 →') > 0);
+T('N7 연제교회 오늘 말씀 링크 유지', el('linkYonje').href === 'http://yjiark.iptime.org/dbonp/12-14.htm', el('linkYonje').href);
+T('N8 다른 달 분량도 링크', (function () { selectDate('2026-01-02'); return el('readings').innerHTML.indexOf('book=gen&amp;chap=3') > 0; })(), el('readings').innerHTML.slice(0, 120));
+selectDate('2026-12-14');
+
+var pills = memberRow(S.members[0]).children[1];
+T('N9 분량 알약 3개', !!pills && pills.className === 'mpills' && pills.children.length === 3, pills ? pills.children.length : 'none');
+T('N10 알약 글자 구약·신약·시편/잠언',
+  pills.children[0].textContent === '구약' && pills.children[1].textContent === '신약' && pills.children[2].textContent === '시편·잠언',
+  pills.children.map(function (b) { return b.textContent; }).join('/'));
+T('N11 처음엔 다 꺼짐', pills.children.every(function (b) { return b.getAttribute('aria-pressed') === 'false'; }));
+
+var n0 = __posts().length;
+el('teamList').fire('click', TT('part', 'm2', 0));
+var p = __lastPost();
+T('N12 알약 하나 누르면 POST parts', __posts().length === n0 + 1 && p.op === 'parts' && p.member === 'm2' && p.date === '2026-12-14' && JSON.stringify(p.parts) === '[true,false,false]', JSON.stringify(p));
+T('N13 서버에 부분 체크 저장', __DB.parts['2026-12-14/m2'] === '100', JSON.stringify(__DB.parts));
+T('N14 아직 완료 아님', el('doneCount').textContent === '0 / 4명 완료', el('doneCount').textContent);
+var r2 = __rowOf('성희');
+T('N15 누른 알약만 켜짐', r2.children[1].children[0].className === 'pill on' && r2.children[1].children[1].className === 'pill', r2.children[1].children[0].className);
+
+el('teamList').fire('click', TT('part', 'm2', 1));
+el('teamList').fire('click', TT('part', 'm2', 2));
+T('N16 세 분량이 차면 그날 완료', __DB.checks['2026-12-14/m2'] === '1' && el('doneCount').textContent === '1 / 4명 완료', el('doneCount').textContent);
+T('N17 완료면 분량 키 정리', !__DB.parts['2026-12-14/m2'], JSON.stringify(__DB.parts));
+T('N18 완료 줄 표시', __rowOf('성희').className === 'mrow done', __rowOf('성희').className);
+
+el('teamList').fire('click', TT('toggle', 'm2'));
+T('N19 동그라미면 한꺼번에 해제', el('doneCount').textContent === '0 / 4명 완료' && !__DB.checks['2026-12-14/m2'], el('doneCount').textContent);
+T('N20 해제하면 알약도 다 꺼짐', (function () { var r = __rowOf('성희'); return r.children[1].children.every(function (b) { return b.getAttribute('aria-pressed') === 'false'; }); })());
+el('teamList').fire('click', TT('toggle', 'm2'));
+T('N21 동그라미면 한꺼번에 체크', el('doneCount').textContent === '1 / 4명 완료' && (function () { var r = __rowOf('성희'); return r.children[1].children.every(function (b) { return b.getAttribute('aria-pressed') === 'true'; }); })());
+
+selectDate('2026-04-29');
+T('N22 1분량인 날은 알약 1개', memberRow(S.members[0]).children[1].children.length === 1, memberRow(S.members[0]).children[1].children.length);
+selectDate('2026-08-25');
+var pl = memberRow(S.members[0]).children[1];
+T('N23 같은 태그가 둘이면 책 이름으로', pl.children[0].textContent === '욥기' && pl.children[1].textContent === '신약' && pl.children[2].textContent === '시편',
+  pl.children.map(function (b) { return b.textContent; }).join('/'));
+selectDate('2026-12-14');
+T('N24 달력: 일부 분량만 읽어도 표시', (function () { el('teamList').fire('click', TT('part', 'm3', 0)); return /cell some/.test(el('cal').innerHTML); })(), el('monthSum').textContent);
+""", db=db_with_four(), label="N 본문 링크·분량 알약")
+
+# ── M. 예전 체크 데이터와 호환 ──────────────────────
+db_legacy = db_with_four({'2026-12-14/m1': '1'})
+db_legacy['parts'] = {'2026-12-14/m3': '101'}
+js_run(r"""
+var __R = [];
+function T(n, c, e) { __R.push({name: n, ok: !!c, extra: (e === undefined ? '' : String(e))}); }
+selectDate('2026-12-14');
+var r1 = __rowOf('지원');
+T('M1 예전 boolean 체크는 세 알약 모두 켜짐', r1.children[1].children.every(function (b) { return b.getAttribute('aria-pressed') === 'true'; }), r1.children[1].children.map(function (b) { return b.getAttribute('aria-pressed'); }).join(','));
+T('M2 예전 체크도 완료로 셈', el('doneCount').textContent === '1 / 4명 완료', el('doneCount').textContent);
+var r3 = __rowOf('은진');
+T('M3 서버의 부분 체크(101)를 알약에', r3.children[1].children[0].className === 'pill on' && r3.children[1].children[1].className === 'pill' && r3.children[1].children[2].className === 'pill on', r3.children[1].children[0].className);
+T('M4 부분 체크는 완료로 안 침', el('doneCount').textContent === '1 / 4명 완료', el('doneCount').textContent);
+el('teamList').fire('click', TT('part', 'm3', 1));
+T('M5 남은 하나 채우면 완료', __DB.checks['2026-12-14/m3'] === '1' && el('doneCount').textContent === '2 / 4명 완료', el('doneCount').textContent);
+el('teamList').fire('click', TT('part', 'm1', 2));
+T('M6 예전 체크에서 하나 끄면 부분으로', !__DB.checks['2026-12-14/m1'] && __DB.parts['2026-12-14/m1'] === '110' && el('doneCount').textContent === '1 / 4명 완료', JSON.stringify(__DB.parts));
+""", db=db_legacy, label="M 예전 체크 호환")
+
+# ── P. 이 기기 저장에서도 분량 알약 ─────────────────
+preload_p = {
+    "gbw_members": json.dumps([{"id": "m1", "name": "지원"}, {"id": "m2", "name": "성희"},
+                               {"id": "m3", "name": "은진"}, {"id": "m4", "name": "유미"}], ensure_ascii=False),
+    "gbw_part_2026-12-14": '{"m3":"100"}',
+}
+js_run(r"""
+var __R = [];
+function T(n, c, e) { __R.push({name: n, ok: !!c, extra: (e === undefined ? '' : String(e))}); }
+T('P1 이 기기 모드', el('liveText').textContent === '이 기기에만 저장 중', el('liveText').textContent);
+selectDate('2026-12-14');
+var r = __rowOf('은진');
+T('P2 저장된 부분 체크 이어짐', r.children[1].children[0].className === 'pill on' && r.children[1].children[1].className === 'pill', r.children[1].children[0].className);
+el('teamList').fire('click', TT('part', 'm3', 1));
+T('P3 알약 체크가 이 기기에 저장', localStorage.getItem('gbw_part_2026-12-14') === '{"m3":"110"}', localStorage.getItem('gbw_part_2026-12-14'));
+el('teamList').fire('click', TT('part', 'm3', 2));
+T('P4 셋 다 차면 완료로 저장', localStorage.getItem('gbw_chk_2026-12-14') === '["m3"]' && localStorage.getItem('gbw_part_2026-12-14') === null, localStorage.getItem('gbw_chk_2026-12-14') + ' / ' + localStorage.getItem('gbw_part_2026-12-14'));
+T('P5 화면도 완료', el('doneCount').textContent === '1 / 4명 완료', el('doneCount').textContent);
+T('P6 서버로는 안 보냄', __posts().length === 0, __posts().length);
+""", preload=preload_p, mode="missing", label="P 이 기기 저장·분량 알약")
+
 print("\n== 4. API 핸들러 (state.mjs) — Blob 스텁으로 실행 ==")
 
 STORE_STUB = r"""
@@ -541,6 +681,32 @@ var __done = false, __boom = null;
     var after = await handleGet({ year: 2026, month: 12 }, st);
     T('J33 stateId는 바뀜', after.body.stateId !== g.body.stateId, after.body.stateId);
     T('J34 손님 목록엔 없는 팀원 체크가 안 섞임', after.body.days['2026-12-14'].indexOf(newId) < 0);
+
+    // 분량별 체크 (parts) — 기존 체크 데이터와 같은 스토어에서
+    var st2 = new __Store();
+    await handleGet({ year: 2026, month: 12 }, st2);
+    var q1 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [true, false, false] }, st2);
+    T('J35 분량 하나만 체크하면 q/ 키', q1.status === 200 && st2.map['q/2026-12-14/m1/0'] === '1' && !st2.map['q/2026-12-14/m1/1'] && !st2.map['c/2026-12-14/m1'], st2.keys().join(','));
+    T('J36 부분 체크는 완료(days)에 안 들어감', !q1.body.days['2026-12-14'], JSON.stringify(q1.body.days));
+    T('J37 부분 체크가 parts 로 돌아옴 (앞에서부터 1)', q1.body.parts['2026-12-14'] && q1.body.parts['2026-12-14'].m1 === '1', JSON.stringify(q1.body.parts));
+    var q2 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [true, true, true] }, st2);
+    T('J38 세 분량이 차면 완료(c/) + 분량 키 정리', st2.map['c/2026-12-14/m1'] === '1' && !st2.map['q/2026-12-14/m1/0'] && q2.body.days['2026-12-14'].indexOf('m1') >= 0, st2.keys().join(','));
+    T('J39 완료면 parts 는 비움', !q2.body.parts['2026-12-14'], JSON.stringify(q2.body.parts));
+    var q3 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [true, true, false] }, st2);
+    T('J40 하나 끄면 다시 부분 체크', !st2.map['c/2026-12-14/m1'] && q3.body.parts['2026-12-14'].m1 === '11' && !q3.body.days['2026-12-14'], JSON.stringify(q3.body.parts));
+    var q4 = await handlePost({ op: 'check', date: '2026-12-14', member: 'm2', checked: true }, st2);
+    T('J41 예전 check true 는 다 읽음', st2.map['c/2026-12-14/m2'] === '1' && q4.body.days['2026-12-14'].indexOf('m2') >= 0, st2.keys().join(','));
+    await handlePost({ op: 'check', date: '2026-12-14', member: 'm1', checked: true }, st2);
+    T('J42 동그라미로 켜면 남은 분량 키도 정리', !st2.map['q/2026-12-14/m1/0'] && !st2.map['q/2026-12-14/m1/1'] && st2.map['c/2026-12-14/m1'] === '1', st2.keys().join(','));
+    var badParts = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [] }, st2);
+    T('J43 빈 분량 배열은 400', badParts.status === 400 && badParts.body.code === 'bad_parts', badParts.body.code);
+    var badParts2 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [1, 0, 0] }, st2);
+    T('J44 분량 값이 boolean 이 아니면 400', badParts2.status === 400 && badParts2.body.code === 'bad_parts', badParts2.body.code);
+    var badParts3 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'nope', parts: [true, false, false] }, st2);
+    T('J45 모르는 팀원의 분량 체크는 409', badParts3.status === 409 && badParts3.body.code === 'unknown_member', badParts3.status + ' ' + badParts3.body.code);
+    T('J46 여러 번째 분량만 읽은 것도 표시', (await handlePost({ op: 'parts', date: '2026-12-13', member: 'm3', parts: [false, true, false] }, st2)).body.parts['2026-12-13'].m3 === '01');
+    var sep = await handleGet({ year: 2026, month: 11 }, st2);
+    T('J47 11월 조회엔 12월 분량 키가 안 섞임', !sep.body.parts || Object.keys(sep.body.parts).length === 0, JSON.stringify(sep.body.parts));
     __done = true;
   })().catch(function (e) { __boom = String(e && e.stack ? e.stack : e); __done = true; });
 })();

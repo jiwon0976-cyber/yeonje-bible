@@ -132,6 +132,7 @@ globalThis.crypto = { randomUUID: function () { return 'xxxxxxxx-xxxx-xxxx-xxxx-
 var __mode = (typeof __API_MODE !== 'undefined') ? __API_MODE : 'remote';
 var __DB = (typeof __PRELOAD_DB !== 'undefined' && __PRELOAD_DB) ? __PRELOAD_DB : { members: [], checks: {}, photos: {} };
 if (typeof __DB.rev !== 'number') __DB.rev = 1;
+if (!__DB.parts || typeof __DB.parts !== 'object') __DB.parts = {};
 function __bumpRev() { __DB.rev = (__DB.rev || 1) + 1; }
 
 var __calls = [];
@@ -144,12 +145,19 @@ function __serverGet(q) {
   if (q.date && !q.year) { year = parseInt(String(q.date).slice(0, 4), 10); }
   if (q.date && !q.month) { month = parseInt(String(q.date).slice(5, 7), 10); }
   var monthKey = year + '-' + __pad2(month);
-  var days = {}, photoDays = {};
+  var days = {}, parts = {}, photoDays = {};
   Object.keys(__DB.checks).forEach(function (k) {
     var iso = k.slice(0, 10), id = k.slice(11);
     if (iso.indexOf(monthKey + '-') !== 0) return;
     if (!__DB.members.some(function (m) { return m.id === id; })) return;
     (days[iso] = days[iso] || []).push(id);
+  });
+  Object.keys(__DB.parts || {}).forEach(function (k) {
+    var iso = k.slice(0, 10), id = k.slice(11);
+    if (iso.indexOf(monthKey + '-') !== 0) return;
+    if (!__DB.members.some(function (m) { return m.id === id; })) return;
+    if (__DB.checks[k]) return;
+    (parts[iso] = parts[iso] || {})[id] = __DB.parts[k];
   });
   Object.keys(__DB.photos).forEach(function (iso) {
     if (iso.indexOf(monthKey + '-') === 0) photoDays[iso] = true;
@@ -158,7 +166,7 @@ function __serverGet(q) {
   if (q.date && __DB.photos[q.date]) photo = { date: q.date, data: __DB.photos[q.date] };
   return {
     ok: true, version: 1, year: year, month: month, date: q.date || null,
-    stateId: 'r' + __DB.rev, members: __DB.members.slice(), days: days,
+    stateId: 'r' + __DB.rev, members: __DB.members.slice(), days: days, parts: parts,
     photoDays: photoDays, photo: photo
   };
 }
@@ -173,8 +181,30 @@ function __serverPost(body) {
     if (!__DB.members.some(function (m) { return m.id === body.member; })) {
       return { ok: false, code: 'unknown_member', error: '명단에 없는 이름이에요. 새로고침한 뒤 다시 해 주세요.' };
     }
-    if (body.checked) __DB.checks[body.date + '/' + body.member] = '1';
-    else delete __DB.checks[body.date + '/' + body.member];
+    var ck = body.date + '/' + body.member;
+    if (body.checked) __DB.checks[ck] = '1';
+    else delete __DB.checks[ck];
+    delete __DB.parts[ck];
+    __bumpRev();
+  } else if (op === 'parts') {
+    if (!__DB.members.some(function (m) { return m.id === body.member; })) {
+      return { ok: false, code: 'unknown_member', error: '명단에 없는 이름이에요. 새로고침한 뒤 다시 해 주세요.' };
+    }
+    var flags = body.parts;
+    if (!flags || !flags.length || flags.some(function (v) { return typeof v !== 'boolean'; })) {
+      return { ok: false, code: 'bad_parts', error: '분량 체크 상태를 확인해 주세요.' };
+    }
+    var pk = body.date + '/' + body.member;
+    var allOn = flags.every(function (v) { return v === true; });
+    delete __DB.parts[pk];
+    if (allOn) {
+      __DB.checks[pk] = '1';
+    } else {
+      delete __DB.checks[pk];
+      if (flags.indexOf(true) >= 0) {
+        __DB.parts[pk] = flags.map(function (v) { return v ? '1' : '0'; }).join('');
+      }
+    }
     __bumpRev();
   } else if (op === 'member.add') {
     var name = String(body.name || '').replace(/\s+/g, ' ').trim();
@@ -234,9 +264,14 @@ function __lastPost() { var p = __posts(); return p.length ? p[p.length - 1].bod
 function __lastGet() { var g = __gets(); return g.length ? g[g.length - 1] : null; }
 
 /* ── 테스트 도우미 ─────────────────────────── */
-function TT(act, id) {
+function TT(act, id, i) {
   var node = {
-    getAttribute: function (a) { if (a === 'data-act') return act; if (a === 'data-id') return id; return null; },
+    getAttribute: function (a) {
+      if (a === 'data-act') return act;
+      if (a === 'data-id') return id;
+      if (a === 'data-i') return i === undefined ? null : String(i);
+      return null;
+    },
     dataset: {}
   };
   return { target: { closest: function (s) { return s === '[data-act]' ? node : null; } } };

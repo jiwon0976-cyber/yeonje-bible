@@ -201,6 +201,14 @@
   .rrow.nt .rtag{background:var(--sage-soft); color:var(--sage);}
   .rrow.ps .rtag{background:rgba(169,130,63,.16); color:var(--gold);}
   .rtext{font-size:15px; font-weight:600; color:var(--ink);}
+  .plink{
+    display:inline-flex; align-items:baseline; gap:5px;
+    color:inherit; text-decoration:none;
+    border-bottom:1px solid rgba(169,130,63,.42); padding-bottom:1px;
+  }
+  .plink:active{color:var(--sage); border-bottom-color:var(--sage);}
+  .pgo{font-size:10.5px; font-weight:700; letter-spacing:-.01em; color:var(--gold); white-space:nowrap;}
+  .plink:active .pgo{color:var(--sage);}
 
   .links{display:grid; grid-template-columns:1fr; gap:8px; margin-top:12px;}
   .openlink{
@@ -251,6 +259,21 @@
   .box svg{width:15px; height:15px;}
   .mrow.done .box{background:var(--sage); border-color:var(--sage); color:var(--sage-ink);}
   .mname{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .mpills{display:flex; flex-wrap:wrap; gap:5px; padding:0 12px 10px 13px;}
+  .mrow.done .mpills{padding-bottom:9px;}
+  .pill{
+    display:inline-flex; align-items:center;
+    border:1px solid var(--line); border-radius:999px;
+    background:var(--card2); color:var(--muted);
+    font-family:var(--sans); font-size:11.5px; font-weight:700;
+    letter-spacing:-.01em; padding:5px 10px; cursor:pointer;
+    transition:background .16s ease, color .16s ease, border-color .16s ease;
+  }
+  .pill::before{content:'✓'; font-size:10px; margin-right:4px; opacity:0;}
+  .pill.on{background:var(--sage); border-color:var(--sage); color:var(--sage-ink);}
+  .pill.on::before{opacity:1;}
+  .pill:active{filter:brightness(.96);}
+  .mrow.done .pill:not(.on){background:transparent; border-color:rgba(156,187,146,.35); color:var(--ink2);}
   .mact{
     flex:none; width:38px; border:0; background:transparent;
     color:var(--muted); font-size:14px; cursor:pointer;
@@ -573,10 +596,13 @@
 <script>
 /* 365일 분량: bible-schedule.json (연제교회 매일성경) */
 var SCHEDULE = __SCHEDULE__;
+/* 말씀 분량 글자 → 대한성서공회 개역개정 본문 (빌드 때 66권 코드로 채웁니다) */
+var READ_URLS = __READ_URLS__;
 
 var API = '/api/state';
 var LS_MEMBERS = 'gbw_members';
 var LS_CHK = 'gbw_chk_';
+var LS_PART = 'gbw_part_';
 var LS_PHOTO = 'gbw_photo_';
 var LS_CACHE = 'gbw_cache';
 var NAME_MAX = 12;
@@ -610,7 +636,8 @@ var S = {
   syncing: false,
   apiMissing: false,
   members: [],
-  days: {},            /* 'YYYY-MM-DD' -> [memberId] */
+  days: {},            /* 'YYYY-MM-DD' -> [memberId]  (그날 3분량을 다 읽은 사람) */
+  parts: {},           /* 'YYYY-MM-DD' -> { memberId: '101' }  (분량별 체크) */
   photoDays: {},       /* 'YYYY-MM-DD' -> true */
   photoData: {},       /* 'YYYY-MM-DD' -> dataURL | null */
   stateId: '',
@@ -642,6 +669,11 @@ function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function copyObj(o) {
   var out = {}, k;
   for (k in o) if (has(o, k)) out[k] = o[k];
+  return out;
+}
+function objKeys(o) {
+  var out = [], k;
+  for (k in o) if (has(o, k)) out.push(k);
   return out;
 }
 function cleanName(v) {
@@ -777,6 +809,25 @@ function normDays(obj) {
   }
   return out;
 }
+function normParts(obj) {
+  var out = {}, iso, inner, id, mask, row;
+  if (!obj || typeof obj !== 'object') return out;
+  for (iso in obj) {
+    if (!has(obj, iso) || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+    inner = obj[iso];
+    if (!inner || typeof inner !== 'object') continue;
+    row = {};
+    for (id in inner) {
+      if (!has(inner, id) || !id) continue;
+      mask = inner[id];
+      if (typeof mask !== 'string' || !/^[01]{1,8}$/.test(mask)) continue;
+      if (mask.indexOf('1') < 0) continue;
+      row[id] = mask;
+    }
+    if (objKeys(row).length) out[iso] = row;
+  }
+  return out;
+}
 function normPhotoDays(obj) {
   var out = {}, k;
   if (!obj || typeof obj !== 'object') return out;
@@ -811,6 +862,61 @@ function memberById(id) {
   return null;
 }
 
+/* ── 분량별 체크 (구약 · 신약 · 시편·잠언) ──── */
+function partCount(iso) {
+  var p = BY_KEY[mmdd(iso)] || [];
+  return p.length;
+}
+function onesMask(n) {
+  var s = '', i;
+  for (i = 0; i < n; i++) s += '1';
+  return s;
+}
+function partLabels(iso) {
+  var p = BY_KEY[mmdd(iso)] || [], out = [], dup = [], i, j;
+  for (i = 0; i < p.length; i++) out.push(readingTag(p[i]).label);
+  /* 한 날 같은 태그가 둘이면(욥기 + 시편 등) 책 이름으로 나눠 보여 줘요. */
+  for (i = 0; i < out.length; i++) {
+    dup.push(false);
+    for (j = 0; j < out.length; j++) if (j !== i && out[j] === out[i]) dup[i] = true;
+  }
+  for (i = 0; i < out.length; i++) if (dup[i]) out[i] = p[i].split(' ')[0];
+  return out;
+}
+function partMask(iso, id) {
+  var n = partCount(iso), out = '', m, i;
+  if (isDone(iso, id)) return onesMask(n);
+  m = (S.parts[iso] && S.parts[iso][id]) ? S.parts[iso][id] : '';
+  for (i = 0; i < n; i++) out += (m.charAt(i) === '1' ? '1' : '0');
+  return out;
+}
+function isPartDone(iso, id, i) { return partMask(iso, id).charAt(i) === '1'; }
+function setPartMask(iso, id, mask) {
+  var on = mask === onesMask(partCount(iso));
+  if (!S.parts[iso]) S.parts[iso] = {};
+  /* 세 분량이 다 차면 그날 완료(days)로만 두고 분량 키는 지워요. */
+  if (!on && mask.indexOf('1') >= 0) S.parts[iso][id] = mask;
+  else delete S.parts[iso][id];
+  if (!objKeys(S.parts[iso]).length) delete S.parts[iso];
+  setDone(iso, id, on);
+  return on;
+}
+function dropPartMask(iso, id) {
+  if (!S.parts[iso]) return;
+  delete S.parts[iso][id];
+  if (!objKeys(S.parts[iso]).length) delete S.parts[iso];
+}
+function maskArr(mask) {
+  var out = [], i;
+  for (i = 0; i < mask.length; i++) out.push(mask.charAt(i) === '1');
+  return out;
+}
+function anyPartDone(iso) {
+  var n = 0, i;
+  for (i = 0; i < S.members.length; i++) if (partMask(iso, S.members[i].id).indexOf('1') >= 0) n++;
+  return n;
+}
+
 /* ── 로컬(한 기기) 저장 ────────────────────── */
 function localLoadMembers() {
   var raw = lsGet(LS_MEMBERS), parsed = null;
@@ -836,6 +942,22 @@ function localSetDone(iso, id, on) {
   else if (i >= 0) arr.splice(i, 1);
   localSaveArr(iso, arr);
 }
+function localLoadParts(iso) {
+  var raw = lsGet(LS_PART + iso), parsed = null, out = {}, k;
+  if (raw) { try { parsed = JSON.parse(raw); } catch (e) { parsed = null; } }
+  if (parsed && typeof parsed === 'object' && !isArray(parsed)) {
+    for (k in parsed) {
+      if (!has(parsed, k)) continue;
+      if (typeof parsed[k] === 'string' && /^[01]{1,8}$/.test(parsed[k]) && parsed[k].indexOf('1') >= 0) out[k] = parsed[k];
+    }
+  }
+  if (objKeys(out).length) S.parts[iso] = out;
+  else delete S.parts[iso];
+}
+function localSaveParts(iso) {
+  if (S.parts[iso] && objKeys(S.parts[iso]).length) lsSet(LS_PART + iso, JSON.stringify(S.parts[iso]));
+  else lsDel(LS_PART + iso);
+}
 function localLoadMonth(monthKey) {
   var p = { y: parseInt(monthKey.slice(0, 4), 10), m: parseInt(monthKey.slice(5, 7), 10) };
   var total = daysInMonth(p.y, p.m), d, iso, arr;
@@ -845,6 +967,7 @@ function localLoadMonth(monthKey) {
     arr = localArr(iso);
     if (arr.length) S.days[iso] = arr;
     else delete S.days[iso];
+    localLoadParts(iso);
   }
 }
 function localLoadPhoto(iso) {
@@ -860,11 +983,13 @@ function saveCache() {
     var monthKey = S.viewMonth;
     var days = {}, k;
     for (k in S.days) if (has(S.days, k) && isoMonth(k) === monthKey) days[k] = S.days[k];
+    var parts = {};
+    for (k in S.parts) if (has(S.parts, k) && isoMonth(k) === monthKey) parts[k] = S.parts[k];
     var photoDays = {};
     for (k in S.photoDays) if (has(S.photoDays, k) && isoMonth(k) === monthKey) photoDays[k] = true;
     var photoValue = S.photoData[S.view];
     lsSet(LS_CACHE, JSON.stringify({
-      v: 1, month: monthKey, members: S.members, days: days, photoDays: photoDays,
+      v: 1, month: monthKey, members: S.members, days: days, parts: parts, photoDays: photoDays,
       photo: photoValue && photoValue.indexOf('data:image/') === 0 ? photoValue : null,
       date: S.view, stateId: S.stateId, savedAt: Date.now()
     }));
@@ -879,10 +1004,13 @@ function readCache() {
 }
 
 /* ── 서버 상태 반영 ────────────────────────── */
-function mergeMonth(monthKey, days, photoDays) {
+function mergeMonth(monthKey, days, photoDays, parts) {
   var k;
   for (k in S.days) if (has(S.days, k) && isoMonth(k) === monthKey) delete S.days[k];
   for (k in days) if (has(days, k)) S.days[k] = days[k];
+  for (k in S.parts) if (has(S.parts, k) && isoMonth(k) === monthKey) delete S.parts[k];
+  parts = parts || {};
+  for (k in parts) if (has(parts, k)) S.parts[k] = parts[k];
   for (k in S.photoDays) if (has(S.photoDays, k) && isoMonth(k) === monthKey) delete S.photoDays[k];
   for (k in photoDays) if (has(photoDays, k)) S.photoDays[k] = true;
 }
@@ -896,7 +1024,7 @@ function applyState(data, opts) {
   var monthKey = data.year && data.month
     ? data.year + '-' + pad2(data.month)
     : S.viewMonth;
-  mergeMonth(monthKey, normDays(data.days), normPhotoDays(data.photoDays));
+  mergeMonth(monthKey, normDays(data.days), normPhotoDays(data.photoDays), normParts(data.parts));
   S.loaded[monthKey] = true;
   if (typeof data.stateId === 'string') S.stateId = data.stateId;
   if (opts.withPhoto) {
@@ -1031,8 +1159,10 @@ function addMember(name) {
 function toggleMember(id) {
   var on = !isDone(S.view, id);
   setDone(S.view, id, on);
+  dropPartMask(S.view, id);
   if (S.mode === 'local') {
     localSetDone(S.view, id, on);
+    localSaveParts(S.view);
     saveCache();
     renderAll();
     return on;
@@ -1041,6 +1171,27 @@ function toggleMember(id) {
   confirmDelId = null;
   renderAll();
   postOp({ op: 'check', date: S.view, member: id, checked: on }, { resync: false });
+  return on;
+}
+/* 분량 알약 하나만 체크/해제 — 세 개가 다 차면 그날 완료가 돼요. */
+function togglePart(id, i) {
+  var iso = S.view, n = partCount(iso);
+  i = parseInt(i, 10);
+  if (!(i >= 0 && i < n)) return false;
+  var mask = partMask(iso, id);
+  var next = mask.slice(0, i) + (mask.charAt(i) === '1' ? '0' : '1') + mask.slice(i + 1);
+  var on = setPartMask(iso, id, next);
+  if (S.mode === 'local') {
+    localSetDone(iso, id, on);
+    localSaveParts(iso);
+    saveCache();
+    renderAll();
+    return on;
+  }
+  editId = null;
+  confirmDelId = null;
+  renderAll();
+  postOp({ op: 'parts', date: iso, member: id, parts: maskArr(next), checked: on }, { resync: false });
   return on;
 }
 function startEdit(id) {
@@ -1126,6 +1277,13 @@ function readingTag(text) {
   for (i = 0; i < NT_BOOKS.length; i++) if (text.indexOf(NT_BOOKS[i]) === 0) return { cls: 'nt', label: '신약' };
   return { cls: 'ot', label: '구약' };
 }
+/* 분량 글자를 누르면 대한성서공회 개역개정 본문(그 권의 시작 장)이 새 탭으로 열려요. */
+function passageHtml(text) {
+  var url = has(READ_URLS, text) ? READ_URLS[text] : '';
+  if (!url) return esc(text);
+  return '<a class="plink" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) +
+    '<span class="pgo" aria-hidden="true">본문 →</span></a>';
+}
 function renderDate() {
   el('dateText').textContent = prettyDate(S.view);
   el('weekText').textContent = weekdayOf(S.view) + (S.view === todayISO() ? ' · 오늘' : '');
@@ -1135,7 +1293,7 @@ function renderDate() {
     tag = readingTag(p[i]);
     html += '<li class="rrow ' + tag.cls + '">' +
       '<span class="rtag">' + tag.label + '</span>' +
-      '<span class="rtext">' + esc(p[i]) + '</span></li>';
+      '<span class="rtext">' + passageHtml(p[i]) + '</span></li>';
   }
   if (!html) html = '<li class="rrow"><span class="rtext">분량이 없어요</span></li>';
   el('readings').innerHTML = html;
@@ -1216,7 +1374,28 @@ function memberRow(m) {
   line.appendChild(miniBtn('이름 수정', 'edit', m.id));
   line.appendChild(miniBtn('빼기', 'del', m.id));
   row.appendChild(line);
+  row.appendChild(memberPills(m));
   return row;
+}
+function memberPills(m) {
+  var iso = S.view;
+  var labels = partLabels(iso);
+  var wrap = document.createElement('div');
+  wrap.className = 'mpills';
+  for (var i = 0; i < labels.length; i++) {
+    var on = isPartDone(iso, m.id, i);
+    var b = document.createElement('button');
+    b.className = 'pill' + (on ? ' on' : '');
+    b.setAttribute('type', 'button');
+    b.setAttribute('data-act', 'part');
+    b.setAttribute('data-id', m.id);
+    b.setAttribute('data-i', String(i));
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.setAttribute('aria-label', m.name + '님 ' + labels[i] + ' 읽기 ' + (on ? '완료' : '아직'));
+    b.textContent = labels[i];
+    wrap.appendChild(b);
+  }
+  return wrap;
 }
 function renderTeam(force) {
   var total = S.members.length;
@@ -1271,7 +1450,7 @@ function renderCalendar() {
     done = doneCount(iso);
     cls = 'cell';
     if (memberTotal && done === memberTotal) { cls += ' full'; fullDays++; }
-    else if (done > 0) { cls += ' some'; someDays++; }
+    else if (done > 0 || anyPartDone(iso) > 0) { cls += ' some'; someDays++; }
     if (iso === todayISO()) cls += ' today';
     if (iso === S.view) cls += ' sel';
     html += '<button type="button" class="' + cls + '" data-k="' + iso + '" aria-label="' + prettyDate(iso) + ' ' + done + '명 완료">' +
@@ -1581,8 +1760,9 @@ function selectDate(iso) {
   renderAll();
   scrollToToday();
   if (S.mode === 'local') {
+    localLoadMonth(S.viewMonth);
     localLoadPhoto(iso);
-    renderPhoto();
+    renderAll();
     return true;
   }
   if (!S.loaded[S.viewMonth]) loadShared({ quiet: true });
@@ -1633,6 +1813,7 @@ function onTeamClick(ev) {
   var id = pickAttr(ev, 'data-id');
   if (!id) return;
   if (act === 'toggle') toggleMember(id);
+  else if (act === 'part') togglePart(id, pickAttr(ev, 'data-i'));
   else if (act === 'edit') startEdit(id);
   else if (act === 'del') askDelete(id);
   else if (act === 'delok') delMember(id);
@@ -1747,6 +1928,7 @@ function init() {
     S.members = normMembers(cache.members);
     if (cache.month === S.viewMonth) {
       S.days = normDays(cache.days);
+      S.parts = normParts(cache.parts);
       S.photoDays = normPhotoDays(cache.photoDays);
       if (cache.photo) S.photoData[cache.date] = cache.photo;
     }

@@ -1,0 +1,332 @@
+[
+ {
+  "name": "창세기",
+  "code": "gen",
+  "chaps": 50
+ },
+ {
+  "name": "출애굽기",
+  "code": "exo",
+  "chaps": 40
+ },
+ {
+  "name": "레위기",
+  "code": "lev",
+  "chaps": 27
+ },
+ {
+  "name": "민수기",
+  "code": "num",
+  "chaps": 36
+ },
+ {
+  "name": "신명기",
+  "code": "deu",
+  "chaps": 34
+ },
+ {
+  "name": "여호수아",
+  "code": "jos",
+  "chaps": 24
+ },
+ {
+  "name": "사사기",
+  "code": "jdg",
+  "chaps": 21
+ },
+ {
+  "name": "룻기",
+  "code": "rut",
+  "chaps": 4
+ },
+ {
+  "name": "사무엘상",
+  "code": "1sa",
+  "chaps": 31
+ },
+ {
+  "name": "사무엘하",
+  "code": "2sa",
+  "chaps": 24
+ },
+ {
+  "name": "열왕기상",
+  "code": "1ki",
+  "chaps": 22
+ },
+ {
+  "name": "열왕기하",
+  "code": "2ki",
+  "chaps": 25
+ },
+ {
+  "name": "역대상",
+  "code": "1ch",
+  "chaps": 29
+ },
+ {
+  "name": "역대하",
+  "code": "2ch",
+  "chaps": 36
+ },
+ {
+  "name": "에스라",
+  "code": "ezr",
+  "chaps": 10
+ },
+ {
+  "name": "느헤미야",
+  "code": "neh",
+  "chaps": 13
+ },
+ {
+  "name": "에스더",
+  "code": "est",
+  "chaps": 10
+ },
+ {
+  "name": "욥기",
+  "code": "job",
+  "chaps": 42
+ },
+ {
+  "name": "시편",
+  "code": "psa",
+  "chaps": 150
+ },
+ {
+  "name": "잠언",
+  "code": "pro",
+  "chaps": 31
+ },
+ {
+  "name": "전도서",
+  "code": "ecc",
+  "chaps": 12
+ },
+ {
+  "name": "아가",
+  "code": "sng",
+  "chaps": 8
+ },
+ {
+  "name": "이사야",
+  "code": "isa",
+  "chaps": 66
+ },
+ {
+  "name": "예레미야",
+  "code": "jer",
+  "chaps": 52
+ },
+ {
+  "name": "예레미야애가",
+  "code": "lam",
+  "chaps": 5
+ },
+ {
+  "name": "에스겔",
+  "code": "ezk",
+  "chaps": 48
+ },
+ {
+  "name": "다니엘",
+  "code": "dan",
+  "chaps": 12
+ },
+ {
+  "name": "호세아",
+  "code": "hos",
+  "chaps": 14
+ },
+ {
+  "name": "요엘",
+  "code": "jol",
+  "chaps": 3
+ },
+ {
+  "name": "아모스",
+  "code": "amo",
+  "chaps": 9
+ },
+ {
+  "name": "오바댜",
+  "code": "oba",
+  "chaps": 1
+ },
+ {
+  "name": "요나",
+  "code": "jnh",
+  "chaps": 4
+ },
+ {
+  "name": "미가",
+  "code": "mic",
+  "chaps": 7
+ },
+ {
+  "name": "나훔",
+  "code": "nam",
+  "chaps": 3
+ },
+ {
+  "name": "하박국",
+  "code": "hab",
+  "chaps": 3
+ },
+ {
+  "name": "스바냐",
+  "code": "zep",
+  "chaps": 3
+ },
+ {
+  "name": "학개",
+  "code": "hag",
+  "chaps": 2
+ },
+ {
+  "name": "스가랴",
+  "code": "zec",
+  "chaps": 14
+ },
+ {
+  "name": "말라기",
+  "code": "mal",
+  "chaps": 4
+ },
+ {
+  "name": "마태복음",
+  "code": "mat",
+  "chaps": 28
+ },
+ {
+  "name": "마가복음",
+  "code": "mrk",
+  "chaps": 16
+ },
+ {
+  "name": "누가복음",
+  "code": "luk",
+  "chaps": 24
+ },
+ {
+  "name": "요한복음",
+  "code": "jhn",
+  "chaps": 21
+ },
+ {
+  "name": "사도행전",
+  "code": "act",
+  "chaps": 28
+ },
+ {
+  "name": "로마서",
+  "code": "rom",
+  "chaps": 16
+ },
+ {
+  "name": "고린도전서",
+  "code": "1co",
+  "chaps": 16
+ },
+ {
+  "name": "고린도후서",
+  "code": "2co",
+  "chaps": 13
+ },
+ {
+  "name": "갈라디아서",
+  "code": "gal",
+  "chaps": 6
+ },
+ {
+  "name": "에베소서",
+  "code": "eph",
+  "chaps": 6
+ },
+ {
+  "name": "빌립보서",
+  "code": "php",
+  "chaps": 4
+ },
+ {
+  "name": "골로새서",
+  "code": "col",
+  "chaps": 4
+ },
+ {
+  "name": "데살로니가전서",
+  "code": "1th",
+  "chaps": 5
+ },
+ {
+  "name": "데살로니가후서",
+  "code": "2th",
+  "chaps": 3
+ },
+ {
+  "name": "디모데전서",
+  "code": "1ti",
+  "chaps": 6
+ },
+ {
+  "name": "디모데후서",
+  "code": "2ti",
+  "chaps": 4
+ },
+ {
+  "name": "디도서",
+  "code": "tit",
+  "chaps": 3
+ },
+ {
+  "name": "빌레몬서",
+  "code": "phm",
+  "chaps": 1
+ },
+ {
+  "name": "히브리서",
+  "code": "heb",
+  "chaps": 13
+ },
+ {
+  "name": "야고보서",
+  "code": "jas",
+  "chaps": 5
+ },
+ {
+  "name": "베드로전서",
+  "code": "1pe",
+  "chaps": 5
+ },
+ {
+  "name": "베드로후서",
+  "code": "2pe",
+  "chaps": 3
+ },
+ {
+  "name": "요한1서",
+  "code": "1jn",
+  "chaps": 5
+ },
+ {
+  "name": "요한2서",
+  "code": "2jn",
+  "chaps": 1
+ },
+ {
+  "name": "요한3서",
+  "code": "3jn",
+  "chaps": 1
+ },
+ {
+  "name": "유다서",
+  "code": "jud",
+  "chaps": 1
+ },
+ {
+  "name": "요한계시록",
+  "code": "rev",
+  "chaps": 22
+ }
+]

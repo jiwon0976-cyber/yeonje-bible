@@ -1,14 +1,18 @@
 /* 연제교회 소그룹 매일성경 — 공용 체크 저장소 API
  *
  * 저장 키 (Netlify Blobs, 스토어 `group-bible`)
- *   m/{memberId}              {"id","name","createdAt"}      팀원 한 명
- *   c/{YYYY-MM-DD}/{memberId} "1"                            그날 그 팀원 체크 (한 키 = 한 사람)
- *   p/{YYYY-MM-DD}            {"date","data","updatedAt"}    사진 인증 1장(작게 줄인 JPEG Data URL)
- *   meta/init                 "1"                            기본 명단을 한 번만 넣기 위한 표시
+ *   m/{memberId}                   {"id","name","createdAt"}   팀원 한 명
+ *   c/{YYYY-MM-DD}/{memberId}      "1"                         그날 그 팀원 완료 (분량을 다 읽음)
+ *   q/{YYYY-MM-DD}/{memberId}/{i}  "1"                         그날 i번째 분량만 읽음 (구약·신약·시편/잠언)
+ *   p/{YYYY-MM-DD}                 {"date","data","updatedAt"} 사진 인증 1장(작게 줄인 JPEG Data URL)
+ *   meta/init                      "1"                         기본 명단을 한 번만 넣기 위한 표시
  *
  * 체크는 '날짜 + 사람'마다 키가 따로 있어서, 여러 자매님이 동시에 눌러도
  * 서로의 체크를 덮어쓰지 않습니다(전체 덮어쓰기 없음).
+ * 분량별 체크(q/)는 키에 몇 번째 분량인지가 들어 있어, 값을 하나씩 읽지 않고 목록만으로
+ * 그 달 상태를 만들 수 있습니다. 예전 버전이 남긴 c/... = "1" 도 그대로 '다 읽음'으로 읽힙니다.
  */
+
 import { getStore } from '@netlify/blobs';
 
 const STORE_NAME = 'group-bible';
@@ -167,6 +171,36 @@ async function readMonthDays(store, monthKey, members) {
   return days;
 }
 
+/* 분량별 체크는 키(`q/날짜/사람/번호`)만 보면 알 수 있어 값을 읽지 않습니다.
+ * 결과는 { 'YYYY-MM-DD': { memberId: "101" } } (1 = 그 분량 읽음). */
+async function readMonthParts(store, monthKey, members) {
+  const prefix = 'q/' + monthKey + '-';
+  const blobs = await listAll(store, prefix);
+  const known = {};
+  for (let i = 0; i < members.length; i++) known[members[i].id] = true;
+  const parts = {};
+  for (let i = 0; i < blobs.length; i++) {
+    const rest = blobs[i].key.slice(prefix.length); // "14/m1/2"
+    const seg = rest.split('/');
+    if (seg.length !== 3) continue;
+    const dd = seg[0], id = seg[1], idx = seg[2];
+    if (!/^\d{2}$/.test(dd) || !ID_RE.test(id) || !/^[0-7]$/.test(idx) || !known[id]) continue;
+    const iso = monthKey + '-' + dd;
+    const row = parts[iso] || (parts[iso] = {});
+    const n = parseInt(idx, 10);
+    let mask = typeof row[id] === 'string' ? row[id] : '';
+    while (mask.length < n + 1) mask += '0';
+    row[id] = mask.slice(0, n) + '1' + mask.slice(n + 1);
+  }
+  return parts;
+}
+
+/* 한 사람·하루의 분량별 키를 모두 지웁니다(전부 읽음/해제로 바뀔 때 정리). */
+async function clearParts(store, iso, memberId) {
+  const blobs = await listAll(store, 'q/' + iso + '/' + memberId + '/');
+  for (let i = 0; i < blobs.length; i++) await store.delete(blobs[i].key);
+}
+
 async function readPhotoDays(store, monthKey) {
   const prefix = 'p/' + monthKey + '-';
   const blobs = await listAll(store, prefix);
@@ -183,11 +217,18 @@ async function readPhoto(store, iso) {
 }
 
 /* 화면이 '달라졌는지'만 알아채면 되므로 값 자체로 지문을 만듭니다. */
-function fingerprint(members, days, photoDays) {
+function fingerprint(members, days, parts, photoDays) {
   let text = '';
   for (let i = 0; i < members.length; i++) text += members[i].id + ':' + members[i].name + '|';
   const dayKeys = Object.keys(days).sort();
   for (let i = 0; i < dayKeys.length; i++) text += dayKeys[i] + '=' + days[dayKeys[i]].join(',') + '|';
+  const partKeys = Object.keys(parts || {}).sort();
+  for (let i = 0; i < partKeys.length; i++) {
+    const ids = Object.keys(parts[partKeys[i]]).sort();
+    text += 'q' + partKeys[i] + '=';
+    for (let j = 0; j < ids.length; j++) text += ids[j] + ':' + parts[partKeys[i]][ids[j]] + ',';
+    text += '|';
+  }
   const photoKeys = Object.keys(photoDays).sort();
   for (let i = 0; i < photoKeys.length; i++) text += 'p' + photoKeys[i] + '|';
   let h = 0x811c9dc5;
@@ -202,6 +243,7 @@ async function buildState(store, opts) {
   const includePhoto = !!opts.includePhoto;
   const members = await readMembers(store);
   const days = await readMonthDays(store, opts.monthKey, members);
+  const parts = await readMonthParts(store, opts.monthKey, members);
   const photoDays = await readPhotoDays(store, opts.monthKey);
   let photo = null;
   if (includePhoto && opts.date) photo = await readPhoto(store, opts.date);
@@ -209,9 +251,10 @@ async function buildState(store, opts) {
     year: opts.year,
     month: opts.month,
     date: opts.date || null,
-    stateId: fingerprint(members, days, photoDays),
+    stateId: fingerprint(members, days, parts, photoDays),
     members: members,
     days: days,
+    parts: parts,
     photoDays: photoDays,
     photo: photo,
   };
@@ -289,6 +332,7 @@ async function handlePost(input, store) {
       return fail('unknown_member', '명단에 없는 이름이에요. 새로고침한 뒤 다시 해 주세요.', 409);
     }
     const key = 'c/' + parsed.iso + '/' + memberId;
+    await clearParts(store, parsed.iso, memberId);
     if (body.checked) await store.set(key, '1');
     else await store.delete(key);
 
@@ -296,6 +340,38 @@ async function handlePost(input, store) {
     month = parsed.month;
     monthKey = year + '-' + pad2(month);
     applied = { op: op, date: parsed.iso, member: memberId, checked: body.checked };
+  } else if (op === 'parts') {
+    /* 분량별 체크: [구약, 신약, 시편·잠언] 처럼 그날 분량 수만큼 true/false.
+     * 다 켜지면 그 사람은 그날 완료(c/)가 되고, 부분이면 q/ 키만 남습니다. */
+    const parsed = parseDate(body.date);
+    if (!parsed) return fail('bad_date', '날짜를 확인해 주세요.');
+    const memberId = typeof body.member === 'string' ? body.member : '';
+    if (!ID_RE.test(memberId)) return fail('bad_member', '팀원을 확인해 주세요.');
+    const flags = Array.isArray(body.parts) ? body.parts : null;
+    if (!flags || flags.length < 1 || flags.length > 8) return fail('bad_parts', '분량 체크 상태를 확인해 주세요.');
+    for (let i = 0; i < flags.length; i++) {
+      if (typeof flags[i] !== 'boolean') return fail('bad_parts', '분량 체크 상태를 확인해 주세요.');
+    }
+
+    const members = await readMembers(store);
+    if (!members.some((m) => m.id === memberId)) {
+      return fail('unknown_member', '명단에 없는 이름이에요. 새로고침한 뒤 다시 해 주세요.', 409);
+    }
+    const cKey = 'c/' + parsed.iso + '/' + memberId;
+    const allOn = flags.every((v) => v === true);
+    await clearParts(store, parsed.iso, memberId);
+    if (allOn) {
+      await store.set(cKey, '1');
+    } else {
+      await store.delete(cKey);
+      for (let i = 0; i < flags.length; i++) {
+        if (flags[i]) await store.set('q/' + parsed.iso + '/' + memberId + '/' + i, '1');
+      }
+    }
+    year = parsed.year;
+    month = parsed.month;
+    monthKey = year + '-' + pad2(month);
+    applied = { op: op, date: parsed.iso, member: memberId, parts: flags, checked: allOn };
   } else if (op === 'member.add') {
     const name = cleanName(body.name);
     if (!name) return fail('bad_name', '이름을 적어 주세요.');
