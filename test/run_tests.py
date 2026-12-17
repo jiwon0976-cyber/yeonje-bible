@@ -730,6 +730,332 @@ print("  -- J API: %d/%d" % (passed, len(res)))
 for r in res:
     check(r["name"], r["ok"], r["extra"])
 
+# ══════════════════════════════════════════════════════════════════════════
+# Vercel 배포판 — api/state.js (Vercel Serverless Function, @vercel/blob)
+# ══════════════════════════════════════════════════════════════════════════
+print("\n== 5. Vercel 배포 파일 (vercel.json · api/state.js) ==")
+
+API_PATH = os.path.join(ROOT, "api", "state.js")
+VERCEL_PATH = os.path.join(ROOT, "vercel.json")
+check("api/state.js 있음", os.path.exists(API_PATH), API_PATH)
+api_src = open(API_PATH, encoding="utf-8").read() if os.path.exists(API_PATH) else ""
+check("api: @vercel/blob 사용", "from '@vercel/blob'" in api_src and "blobPut" in api_src and "blobList" in api_src)
+check("api: put · list · get · del 모두 사용",
+      all(t in api_src for t in ["blobPut(", "blobList(", "blobGet(", "blobDel("]))
+check("api: 저장소 미연결 503 storage_not_configured",
+      "storage_not_configured" in api_src and "503" in api_src)
+check("api: BLOB_READ_WRITE_TOKEN · BLOB_STORE_ID 인식",
+      "BLOB_READ_WRITE_TOKEN" in api_src and "BLOB_STORE_ID" in api_src)
+check("api: 기본 명단 4명", all(n in api_src for n in ["'지원'", "'성희'", "'은진'", "'유미'"]))
+check("api: 멱동 시드(meta/init)", "meta/init" in api_src)
+check("api: 날짜+사람 키 (c/날짜/사람)", "'c/' + iso + '/' + id" in api_src or "'c/' + iso + '/' + memberId" in api_src)
+check("api: 분량별 키 (q/날짜/사람/번호)", "'q/' + iso + '/' + id + '/' + i" in api_src or "'q/' + iso + '/' + memberId + '/'" in api_src)
+check("api: 사진 키 (p/날짜)", "'p/' + iso" in api_src)
+for op_name, label in [("'check'", "check"), ("'parts'", "parts"), ("'member.add'", "member.add"),
+                       ("'member.rename'", "member.rename"), ("'member.remove'", "member.remove"),
+                       ("'photo.set'", "photo.set"), ("'photo.remove'", "photo.remove")]:
+    check("api: op " + label, ("op === " + op_name) in api_src)
+check("api: 분량 키는 목록만으로 읽음", "readMonthParts" in api_src)
+check("api: 요약본(s/월.json)으로 읽기 줄임", "'s/' + monthKey" in api_src and "ifMatch" in api_src)
+check("api: export default handler", "export default async function handler" in api_src)
+check("api: Vercel req/res 형식", "res.statusCode" in api_src and "res.end(" in api_src)
+
+check("vercel.json 있음", os.path.exists(VERCEL_PATH), VERCEL_PATH)
+try:
+    vj = json.load(open(VERCEL_PATH, encoding="utf-8")) if os.path.exists(VERCEL_PATH) else {}
+except ValueError as exc:
+    vj = {}
+    print("  !! vercel.json JSON 오류:", exc)
+check("vercel.json 은 올바른 JSON", bool(vj))
+check("vercel.json $schema", str(vj.get("$schema") or "").startswith("https://") and "vercel" in str(vj.get("$schema")), vj.get("$schema"))
+check("vercel.json 프레임워크 고정 없음(null)", "framework" in vj and vj["framework"] is None, vj.get("framework"))
+check("vercel.json 빌드: python3 build.py 를 부르지 않음",
+      "buildCommand" in vj and "python" not in str(vj.get("buildCommand")), vj.get("buildCommand"))
+check("vercel.json 빌드: index.html·bible-schedule.json 만 dist 로",
+      "cp index.html bible-schedule.json dist/" in str(vj.get("buildCommand")) and vj.get("outputDirectory") == "dist",
+      str(vj.get("buildCommand")) + " / " + str(vj.get("outputDirectory")))
+check("vercel.json 알 수 없는 키 없음",
+      set(vj.keys()) <= {"$schema", "framework", "buildCommand", "outputDirectory", "headers", "functions", "regions", "cleanUrls", "trailingSlash"},
+      sorted(set(vj.keys())))
+check("vercel.json: /api/* 는 no-store",
+      any(h.get("source") == "/api/(.*)" and any(x.get("key") == "Cache-Control" and "no-store" in x.get("value", "") for x in h.get("headers", []))
+          for h in vj.get("headers", [])), vj.get("headers"))
+check("vercel.json: 전체 noindex",
+      any(any(x.get("key") == "X-Robots-Tag" and "noindex" in x.get("value", "") for x in h.get("headers", []))
+          for h in vj.get("headers", [])))
+check("vercel.json: /api/state 를 가로채는 rewrite 없음", not vj.get("rewrites"), vj.get("rewrites"))
+check("vercel.json: api/state.js 함수 설정", "api/state.js" in (vj.get("functions") or {}), vj.get("functions"))
+
+check("package.json @vercel/blob 의존성", "@vercel/blob" in pkg.get("dependencies", {}), pkg.get("dependencies"))
+check("package.json @netlify/blobs 유지(다음 달 호환)", "@netlify/blobs" in pkg.get("dependencies", {}), pkg.get("dependencies"))
+check("package.json node >= 20", "20" in str(pkg.get("engines", {}).get("node", "")), pkg.get("engines"))
+check("netlify.toml · netlify/functions/state.mjs 그대로 유지",
+      os.path.exists(os.path.join(ROOT, "netlify.toml")) and os.path.exists(FUNC_PATH))
+check(".vercelignore 로 test/ 배포 제외",
+      os.path.exists(os.path.join(ROOT, ".vercelignore")) and "test/" in open(os.path.join(ROOT, ".vercelignore"), encoding="utf-8").read())
+check("README: Vercel 배포 안내", "Vercel" in readme and "Blob" in readme)
+
+print("\n== 6. Vercel 함수 동작 (api/state.js, @vercel/blob 스텁) ==")
+
+VERCEL_STUB = r"""
+var console = { log: function () { }, error: function () { }, warn: function () { } };
+var process = { env: {} };
+var crypto = { randomUUID: function () { return 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'; } };
+function __VStore() { this.map = {}; this.seq = 0; this.calls = { put: 0, get: 0, list: 0, del: 0 }; }
+var __VSTORE = new __VStore();
+function __nextEtag() { __VSTORE.seq += 1; return 'e' + __VSTORE.seq; }
+function __blobUrl(pathname) { return 'https://store_test.private.blob.vercel-storage.com/' + pathname; }
+async function blobPut(pathname, body, options) {
+  var o = options || {};
+  __VSTORE.calls.put += 1;
+  var cur = __VSTORE.map[pathname];
+  if (cur && o.ifMatch && String(o.ifMatch) !== cur.etag) {
+    var e1 = new Error('Precondition failed'); e1.name = 'BlobPreconditionFailedError'; throw e1;
+  }
+  if (cur && o.allowOverwrite !== true) { throw new Error('blob already exists'); }
+  var etag = __nextEtag();
+  __VSTORE.map[pathname] = { body: String(body), etag: etag };
+  return { pathname: pathname, url: __blobUrl(pathname), etag: etag };
+}
+async function blobGet(pathname, options) {
+  __VSTORE.calls.get += 1;
+  var cur = __VSTORE.map[pathname];
+  if (!cur) return null;
+  return {
+    statusCode: 200,
+    blob: { pathname: pathname, url: __blobUrl(pathname), etag: cur.etag, contentType: 'application/json' },
+    stream: { text: async function () { return cur.body; } }
+  };
+}
+async function blobList(options) {
+  __VSTORE.calls.list += 1;
+  var prefix = (options && options.prefix) || '';
+  var keys = Object.keys(__VSTORE.map).filter(function (k) { return k.indexOf(prefix) === 0; }).sort();
+  return {
+    blobs: keys.map(function (k) { return { pathname: k, url: __blobUrl(k), etag: __VSTORE.map[k].etag }; }),
+    hasMore: false
+  };
+}
+async function blobDel(target) {
+  __VSTORE.calls.del += 1;
+  var path = String(target).indexOf('http') === 0 ? String(target).replace(/^https:\/\/[^\/]+\//, '') : String(target);
+  if (!__VSTORE.map[path]) { var e2 = new Error('Blob not found'); e2.name = 'BlobNotFoundError'; throw e2; }
+  delete __VSTORE.map[path];
+  return undefined;
+}
+function __setEnv(obj) { process.env = obj || {}; }
+function __fakeRes() {
+  return {
+    statusCode: 0, headers: {}, text: '',
+    setHeader: function (k, v) { this.headers[String(k).toLowerCase()] = v; },
+    end: function (t) { this.text = t; }
+  };
+}
+function __keysOf(prefix) {
+  return Object.keys(__VSTORE.map).filter(function (k) { return k.indexOf(prefix) === 0; }).sort().join(',');
+}
+"""
+
+
+def load_source(path):
+    src = open(path, encoding="utf-8").read()
+    src = re.sub(r"^import .*?;\s*$", "", src, flags=re.M)
+    src = src.replace("export default async function handler", "async function handler")
+    src = re.sub(r"^export \{.*?\};?\s*$", "", src, flags=re.M | re.S)
+    src = re.sub(r"^export (async function|function|const|let|var)", r"\1", src, flags=re.M)
+    assert "export " not in src, "export 키워드가 남았습니다"
+    return src
+
+
+VERCEL_SRC = load_source(API_PATH) if os.path.exists(API_PATH) else ""
+
+VERCEL_TESTS = r"""
+var __R = [];
+function T(n, c, e) { __R.push({name: n, ok: !!c, extra: (e === undefined ? '' : String(e))}); }
+var __done = false, __boom = null;
+(async function () {
+  var SMALL = 'data:image/jpeg;base64,' + new Array(901).join('A');
+  __setEnv({ BLOB_STORE_ID: 'store_test', BLOB_ACCESS: 'private' });
+  __VSTORE = new __VStore();
+
+  var g = await handleGet({ year: 2026, month: 12 }, blobStore);
+  T('Y1 GET ok', g.status === 200 && g.body.ok === true, g.status);
+  T('Y2 처음 열면 기본 명단 4명', g.body.members.length === 4 && g.body.members[0].name === '지원' && g.body.members[3].name === '유미', JSON.stringify(g.body.members));
+  T('Y3 체크는 아직 비어 있음', Object.keys(g.body.days).length === 0);
+  T('Y4 stateId 8자', /^[0-9a-f]{8}$/.test(g.body.stateId), g.body.stateId);
+  var lists0 = __VSTORE.calls.list;
+  T('Y5 처음 요약본 만드는 데 목록 4번(m·c·q·p)', lists0 === 4, lists0);
+  T('Y6 요약본 저장됨', !!__VSTORE.map['s/2026-12.json']);
+
+  var g2 = await handleGet({ year: 2026, month: 12 }, blobStore);
+  T('Y7 두 번째 GET 은 목록을 안 훑음', __VSTORE.calls.list === lists0, __VSTORE.calls.list);
+  T('Y8 두 번째 GET 도 명단 그대로', g2.body.members.length === 4);
+
+  var c1 = await handlePost({ op: 'check', date: '2026-12-14', member: 'm1', checked: true }, blobStore);
+  T('Y9 체크 저장', c1.status === 200 && c1.body.days['2026-12-14'] && c1.body.days['2026-12-14'].indexOf('m1') >= 0, JSON.stringify(c1.body.days));
+  T('Y10 날짜+사람 키 하나로 저장', __VSTORE.map['c/2026-12-14/m1'] && __VSTORE.map['c/2026-12-14/m1'].body === '1', __keysOf('c/'));
+  T('Y11 쓰기는 목록을 안 훑음', __VSTORE.calls.list === lists0, __VSTORE.calls.list);
+
+  var g3 = await handleGet({ year: 2026, month: 12, date: '2026-12-14' }, blobStore);
+  T('Y12 다음 GET 에 바로 반영', g3.body.days['2026-12-14'].length === 1, JSON.stringify(g3.body.days));
+  T('Y13 GET 한 번에 목록 0번', __VSTORE.calls.list === lists0, __VSTORE.calls.list);
+
+  var c0 = await handlePost({ op: 'check', date: '2026-12-14', member: 'm1', checked: false }, blobStore);
+  T('Y14 해제하면 키 삭제', !__VSTORE.map['c/2026-12-14/m1'] && !c0.body.days['2026-12-14'], __keysOf('c/'));
+
+  var p1 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm2', parts: [true, false, false] }, blobStore);
+  T('Y15 분량 하나만 체크하면 q/ 키', !!__VSTORE.map['q/2026-12-14/m2/0'] && !__VSTORE.map['c/2026-12-14/m2'], __keysOf('q/'));
+  T('Y16 부분 체크는 완료에 안 들어감', !p1.body.days['2026-12-14'], JSON.stringify(p1.body.days));
+  T('Y17 parts 로 돌아옴', p1.body.parts['2026-12-14'] && p1.body.parts['2026-12-14'].m2 === '1', JSON.stringify(p1.body.parts));
+
+  var p2 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm2', parts: [false, true, false] }, blobStore);
+  T('Y18 앞 분량을 끄면 q/0 삭제', !__VSTORE.map['q/2026-12-14/m2/0'] && !!__VSTORE.map['q/2026-12-14/m2/1'], __keysOf('q/'));
+  T('Y19 두 번째 분량만 읽음은 "01"', p2.body.parts['2026-12-14'].m2 === '01', JSON.stringify(p2.body.parts));
+
+  var p3 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm2', parts: [true, true, true] }, blobStore);
+  T('Y20 셋 다 차면 완료(c/) + 분량 키 정리', !!__VSTORE.map['c/2026-12-14/m2'] && !__VSTORE.map['q/2026-12-14/m2/1'] && p3.body.days['2026-12-14'].indexOf('m2') >= 0, __keysOf('q/'));
+  T('Y21 완료면 parts 는 비움', !p3.body.parts['2026-12-14'], JSON.stringify(p3.body.parts));
+
+  var p4 = await handlePost({ op: 'parts', date: '2026-12-14', member: 'm2', parts: [false, false, true] }, blobStore);
+  T('Y22 완료에서 하나 끄면 다시 부분 체크', !__VSTORE.map['c/2026-12-14/m2'] && p4.body.parts['2026-12-14'].m2 === '001' && !p4.body.days['2026-12-14'], JSON.stringify(p4.body.parts));
+
+  var add = await handlePost({ op: 'member.add', name: '  혜진  ' }, blobStore);
+  T('Y23 팀원 추가 (공백 정리)', add.body.members.length === 5 && add.body.members[4].name === '혜진', JSON.stringify(add.body.members.map(function (m) { return m.name; })));
+  var newId = add.body.members[4].id;
+  T('Y24 새 팀원 m/ 키', /^m/.test(newId) && !!__VSTORE.map['m/' + newId], newId);
+  var dup = await handlePost({ op: 'member.add', name: '혜진' }, blobStore);
+  T('Y25 같은 이름은 409', dup.status === 409 && dup.body.code === 'duplicate_name', dup.body.code);
+  var empty = await handlePost({ op: 'member.add', name: '   ' }, blobStore);
+  T('Y26 빈 이름은 400', empty.status === 400 && empty.body.code === 'bad_name', empty.body.code);
+  var ren = await handlePost({ op: 'member.rename', id: newId, name: '혜진2' }, blobStore);
+  T('Y27 이름 수정해도 id 유지', ren.body.members[4].id === newId && ren.body.members[4].name === '혜진2', JSON.stringify(ren.body.members[4]));
+  T('Y28 이름 수정해도 체크 유지', ren.body.parts['2026-12-14'] && ren.body.parts['2026-12-14'].m2 === '001', JSON.stringify(ren.body.parts));
+  var rm = await handlePost({ op: 'member.remove', id: newId }, blobStore);
+  T('Y29 팀원 빼기', rm.body.members.length === 4 && !__VSTORE.map['m/' + newId], rm.body.members.length);
+
+  var ph = await handlePost({ op: 'photo.set', date: '2026-12-14', data: SMALL }, blobStore);
+  T('Y30 사진 저장', ph.status === 200 && ph.body.photoDays['2026-12-14'] === true && !!__VSTORE.map['p/2026-12-14'], ph.status);
+  var g4 = await handleGet({ year: 2026, month: 12, date: '2026-12-14' }, blobStore);
+  T('Y31 사진 다시 읽기', g4.body.photo && g4.body.photo.data === SMALL, g4.body.photo ? g4.body.photo.date : 'null');
+  var bigPh = await handlePost({ op: 'photo.set', date: '2026-12-14', data: 'data:image/jpeg;base64,' + new Array(430001).join('A') }, blobStore);
+  T('Y32 너무 큰 사진은 413', bigPh.status === 413 && bigPh.body.code === 'photo_too_large', bigPh.status);
+  var badPh = await handlePost({ op: 'photo.set', date: '2026-12-14', data: 'data:text/plain;base64,AAAA' }, blobStore);
+  T('Y33 사진이 아니면 400', badPh.status === 400 && badPh.body.code === 'bad_photo', badPh.body.code);
+  var noPh = await handlePost({ op: 'photo.remove', date: '2026-12-14' }, blobStore);
+  T('Y34 사진 지우기', noPh.status === 200 && !__VSTORE.map['p/2026-12-14'] && !noPh.body.photoDays['2026-12-14']);
+
+  T('Y35 모르는 팀원은 409', (await handlePost({ op: 'check', date: '2026-12-14', member: 'nope', checked: true }, blobStore)).status === 409);
+  T('Y36 없는 날짜는 400', (await handlePost({ op: 'check', date: '2026-02-31', member: 'm1', checked: true }, blobStore)).status === 400);
+  T('Y37 모르는 동작은 400', (await handlePost({ op: 'dance' }, blobStore)).status === 400);
+  T('Y38 잘못된 월은 400', (await handleGet({ year: 2026, month: 13 }, blobStore)).status === 400);
+  T('Y39 빈 요청은 400', (await handlePost(null, blobStore)).status === 400);
+  T('Y40 빈 분량 배열은 400', (await handlePost({ op: 'parts', date: '2026-12-14', member: 'm1', parts: [] }, blobStore)).status === 400);
+
+  // 달 분리
+  await handlePost({ op: 'check', date: '2026-11-30', member: 'm1', checked: true }, blobStore);
+  await handlePost({ op: 'check', date: '2026-12-13', member: 'm1', checked: true }, blobStore);
+  var nov = await handleGet({ year: 2026, month: 11 }, blobStore);
+  var dec = await handleGet({ year: 2026, month: 12 }, blobStore);
+  T('Y41 11월 조회에 11월 체크만', nov.body.days['2026-11-30'] && !nov.body.days['2026-12-13'], JSON.stringify(nov.body.days));
+  T('Y42 12월 조회에 12월 체크만', dec.body.days['2026-12-13'] && !dec.body.days['2026-11-30'], JSON.stringify(dec.body.days));
+
+  // 요약본을 지우면 원본 키에서 다시 만듭니다
+  delete __VSTORE.map['s/2026-12.json'];
+  var before = __VSTORE.calls.list;
+  var g5 = await handleGet({ year: 2026, month: 12 }, blobStore);
+  T('Y43 요약본이 없으면 원본 키에서 재생성(목록 4번)', __VSTORE.calls.list === before + 4, __VSTORE.calls.list - before);
+  T('Y44 재생성해도 체크 그대로', g5.body.days['2026-12-13'] && g5.body.days['2026-12-13'].indexOf('m1') >= 0, JSON.stringify(g5.body.days));
+  T('Y45 재생성해도 분량 체크 그대로', g5.body.parts['2026-12-14'] && g5.body.parts['2026-12-14'].m2 === '001', JSON.stringify(g5.body.parts));
+  T('Y46 재생성한 요약본을 다시 저장', !!__VSTORE.map['s/2026-12.json']);
+
+  // 동시 저장(ETag 충돌)이 나면 다시 읽어 다시 저장
+  __VSTORE = new __VStore();
+  await handleGet({ year: 2026, month: 12 }, blobStore);
+  var lists1 = __VSTORE.calls.list;
+  var realPut = blobPut;
+  var armed = true;
+  blobPut = async function (pathname, body, options) {
+    if (armed && pathname.indexOf('s/') === 0 && options && options.ifMatch) {
+      armed = false;
+      __VSTORE.map[pathname] = { body: __VSTORE.map[pathname].body, etag: __nextEtag() };
+      var err = new Error('Precondition failed'); err.name = 'BlobPreconditionFailedError'; throw err;
+    }
+    return realPut(pathname, body, options);
+  };
+  var cc = await handlePost({ op: 'check', date: '2026-12-14', member: 'm1', checked: true }, blobStore);
+  blobPut = realPut;
+  T('Y47 저장이 충돌하면 다시 읽어 다시 저장', cc.status === 200 && cc.body.days['2026-12-14'].indexOf('m1') >= 0, cc.status + ' ' + JSON.stringify(cc.body.days));
+  var stored = JSON.parse(__VSTORE.map['s/2026-12.json'].body);
+  T('Y48 충돌 뒤에도 요약본에 반영', stored.days['2026-12-14'] && stored.days['2026-12-14'].indexOf('m1') >= 0, JSON.stringify(stored.days));
+  T('Y49 충돌 처리에 목록 조회를 안 씀', __VSTORE.calls.list === lists1, __VSTORE.calls.list - lists1);
+
+  // 쓰기 한 번에 드는 업로드(advanced) 횟수
+  __VSTORE = new __VStore();
+  await handleGet({ year: 2026, month: 12 }, blobStore);
+  var puts0 = __VSTORE.calls.put;
+  await handlePost({ op: 'check', date: '2026-12-14', member: 'm3', checked: true }, blobStore);
+  T('Y50 체크 한 번에 업로드 2회(키 + 요약본)', __VSTORE.calls.put - puts0 <= 3, __VSTORE.calls.put - puts0);
+  var lists2 = __VSTORE.calls.list;
+  for (var i = 0; i < 5; i++) await handleGet({ year: 2026, month: 12, date: '2026-12-14' }, blobStore);
+  T('Y51 새로고침 5번에 목록 0번', __VSTORE.calls.list === lists2, __VSTORE.calls.list - lists2);
+
+  // Vercel 진입점(req/res)
+  __VSTORE = new __VStore();
+  __setEnv({});
+  var r1 = __fakeRes();
+  await handler({ method: 'GET', url: '/api/state?year=2026&month=12' }, r1);
+  var b1 = JSON.parse(r1.text);
+  T('Y52 저장소 미연결이면 503 storage_not_configured',
+    r1.statusCode === 503 && b1.ok === false && b1.error === 'storage_not_configured', r1.statusCode + ' ' + r1.text.slice(0, 80));
+  T('Y53 503 에도 안내 문구', typeof b1.message === 'string' && b1.message.length > 0);
+
+  __setEnv({ BLOB_STORE_ID: 'store_test', BLOB_ACCESS: 'private' });
+  var r2 = __fakeRes();
+  await handler({ method: 'GET', url: '/api/state?year=2026&month=12&date=2026-12-14' }, r2);
+  var b2 = JSON.parse(r2.text);
+  T('Y54 진입점 GET 200', r2.statusCode === 200 && b2.ok === true && b2.members.length === 4, r2.statusCode);
+  T('Y55 응답 헤더(json · no-store)', String(r2.headers['content-type']).indexOf('application/json') === 0 && r2.headers['cache-control'] === 'no-store', JSON.stringify(r2.headers));
+  T('Y56 진입점이 날짜 쿼리를 읽음', b2.date === '2026-12-14', b2.date);
+
+  var r3 = __fakeRes();
+  await handler({ method: 'POST', url: '/api/state', body: { op: 'check', date: '2026-12-14', member: 'm1', checked: true } }, r3);
+  var b3 = JSON.parse(r3.text);
+  T('Y57 진입점 POST(JSON 본문)', r3.statusCode === 200 && b3.days['2026-12-14'].indexOf('m1') >= 0, r3.statusCode);
+
+  var r4 = __fakeRes();
+  await handler({ method: 'POST', url: '/api/state', body: '{"op":"check","date":"2026-12-14","member":"m2","checked":true}' }, r4);
+  T('Y58 문자열 본문도 읽음', r4.statusCode === 200 && JSON.parse(r4.text).days['2026-12-14'].indexOf('m2') >= 0, r4.statusCode);
+
+  var r5 = __fakeRes();
+  await handler({ method: 'POST', url: '/api/state', body: '{oops' }, r5);
+  T('Y59 깨진 JSON 은 400 bad_json', r5.statusCode === 400 && JSON.parse(r5.text).code === 'bad_json', r5.statusCode);
+
+  var r6 = __fakeRes();
+  await handler({ method: 'PUT', url: '/api/state' }, r6);
+  T('Y60 PUT 은 405', r6.statusCode === 405, r6.statusCode);
+
+  __done = true;
+})().catch(function (e) { __boom = String(e && e.stack ? e.stack : e); __done = true; });
+"""
+
+ctx2 = quickjs.Context()
+ctx2.eval(VERCEL_STUB)
+ctx2.eval(VERCEL_SRC)
+ctx2.eval(VERCEL_TESTS)
+for _ in range(30000):
+    if ctx2.eval("__done"):
+        break
+    ctx2.execute_pending_job()
+check("Vercel 함수 테스트가 끝까지 실행", bool(ctx2.eval("__done")), ctx2.eval("__boom") or "시간 초과")
+boom2 = ctx2.eval("__boom")
+if boom2:
+    print("  !! 예외:", boom2)
+res2 = json.loads(ctx2.eval("JSON.stringify(__R)"))
+passed2 = sum(1 for r in res2 if r["ok"])
+print("  -- Y Vercel API: %d/%d" % (passed2, len(res2)))
+for r in res2:
+    check(r["name"], r["ok"], r["extra"])
+
 ok = not fails
 print("\nRESULT:", "PASS" if ok else "FAIL")
 if fails:

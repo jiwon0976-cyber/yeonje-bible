@@ -1,0 +1,10 @@
+# Vercel 배포에는 화면(index.html) · 분량(bible-schedule.json) · 함수(api/)만 나갑니다.
+# 저장소에는 그대로 남겨 두고, 배포에서만 뺍니다.
+test/
+netlify/
+build.py
+index.template.html
+bible-books.json
+README.md
+__pycache__/
+*.pyc

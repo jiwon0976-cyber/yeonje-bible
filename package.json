@@ -9,9 +9,10 @@
     "test": "python3 test/run_tests.py"
   },
   "dependencies": {
-    "@netlify/blobs": "^11.1.13"
+    "@netlify/blobs": "^11.1.13",
+    "@vercel/blob": "^2.9.0"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   }
 }

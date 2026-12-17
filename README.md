@@ -3,8 +3,8 @@
 자매님들이 **피클 앱 없이 사파리·카톡 링크로** 들어와서 오늘 읽은 분량을 함께 체크하고,
 서로의 체크 현황을 실시간으로 보는 페이지입니다. (미니앱 `group-bible-reading`의 웹 공용 버전)
 
-- 주소: Netlify 사이트 주소 (배포 후 정해집니다. 예: `https://yeonje-group-bible.netlify.app`)
-- 체크·명단·사진은 **Netlify Blobs**(무료 플랜 포함)에 저장돼서, 자매님들 화면에 같이 보입니다.
+- 주소: Vercel(권장) 또는 Netlify 사이트 주소 (배포 후 정해집니다. 예: `https://yeonje-bible.vercel.app`)
+- 체크·명단·사진은 호스팅에 맞는 저장소(**Vercel**은 Blob, **Netlify**는 Blobs, 둘 다 무료 플랜 포함)에 저장돼서, 자매님들 화면에 같이 보입니다.
 - 서버가 없는 곳(파일을 그냥 열거나 미리보기)에서도 **이 기기에만 저장**되며 화면은 그대로 동작합니다.
 
 ## 폴더
@@ -18,10 +18,38 @@
 | `bible-books.json` | 대한성서공회 66권 이름·코드·장수 (미니앱에서 전수 확인한 표와 같은 파일) |
 | `netlify.toml` | 빌드·publish(`dist`) · functions · `/api/*` 리다이렉트 |
 | `netlify/functions/state.mjs` | 체크·명단·사진을 읽고 쓰는 API (Netlify Blobs) |
-| `package.json` | `@netlify/blobs` 의존성 |
+| `vercel.json` | Vercel 정적 서빙(`dist`)·헤더·함수 설정 |
+| `api/state.js` | 같은 API의 Vercel Serverless Function 판 (Vercel Blob) |
+| `.vercelignore` | Vercel에 올리지 않을 파일(`test/`, `netlify/`, 템플릿 등) |
+| `package.json` | `@vercel/blob`(Vercel) · `@netlify/blobs`(Netlify) 의존성 |
 | `test/` | 구조 + 화면 + API 테스트 (`python3 test/run_tests.py`) |
 
-## 배포 (지원님이 한 번만 하면 됩니다)
+## 배포 (Vercel — 지금 쓰는 곳)
+
+무료(Hobby) 배포 한도가 하루 100회라, 매일 파일을 고쳐도 넉넉합니다.
+
+1. GitHub `jiwon0976-cyber/yeonje-bible` 저장소를 Vercel에서 **Import** 합니다. (https://vercel.com/new)
+   - 빌드 설정은 그대로 두고 **Deploy**를 누르면 됩니다. `vercel.json`이 `index.html`·`bible-schedule.json`만 `dist/`로 복사해 배포합니다
+     (`package.json`의 `build`는 Netlify·로컬용 `python3 build.py`라서, Vercel에서는 `vercel.json`의 빌드 명령이 그 일을 대신합니다).
+2. 프로젝트 → **Storage** 탭 → **Create → Blob** → 이름(예: `group-bible`) → **Private 권장** → **Create**.
+   - 저장소를 연결하면 `BLOB_STORE_ID`(권장, OIDC) 또는 `BLOB_READ_WRITE_TOKEN` 환경변수가 자동으로 들어갑니다.
+   - 사진 인증이 저장되니 **Private**이 안전합니다. Public으로 만들어도 코드가 알아서 맞춰 동작합니다(읽기 캐시 때문에 반영이 최대 1분 늦을 수 있음).
+3. **Deployments → 최신 배포 → Redeploy** 를 한 번 누릅니다(환경변수를 배포에 반영).
+4. 사이트를 열어 상단이 **실시간 공유 중**인지 확인하고, 휴대폰과 컴퓨터에서 각각 체크해 봅니다.
+
+> Blob 저장소를 아직 연결하지 않았으면 함수가 `503 { ok:false, error:"storage_not_configured" }` 를 돌려주고,
+> 화면은 **이 기기에만 저장 중**으로 내려갑니다(오류 화면이 아닙니다). 저장소를 만든 뒤 Redeploy 하면 공유가 켜집니다.
+
+### Vercel Blob 무료 한도와 이 페이지
+
+Vercel Blob 무료(Hobby) 한도는 **월 advanced 작업 2,000회(업로드·목록 조회) · simple 작업 10,000회 · 전송 10GB**입니다.
+화면이 20초마다 서버에 물어보므로, 매번 목록을 훑는 방식이면 며칠 만에 한도가 차서 공유가 멈춥니다.
+그래서 Vercel판(`api/state.js`)은 **읽기는 달별 요약본 1개만 읽고**(simple 작업), 쓰기가 있을 때만 요약본을 고칩니다.
+(Netlify판은 목록 조회가 무료라 예전 방식을 그대로 둡니다.)
+
+## 배포 (Netlify — 다음 달 크레딧이 차면 쓸 수 있어요)
+
+Netlify 설정(`netlify.toml`, `netlify/functions/state.mjs`)은 지워지지 않고 그대로 남아 있습니다.
 
 1. GitHub에서 **새 공개 저장소**를 만듭니다 (예: `group-bible-web`).
 2. 이 폴더(`group-bible-web/`) **안의 파일 전체**를 저장소 최상위에 올립니다.
@@ -74,6 +102,7 @@ c/{YYYY-MM-DD}/{memberId}      "1"                           그날 그 팀원 �
 q/{YYYY-MM-DD}/{memberId}/{i}  "1"                           그날 i번째 분량만 읽음
 p/{YYYY-MM-DD}                 {"date","data","updatedAt"}    사진 인증 1장
 meta/init                      "1"                           기본 명단을 한 번만 넣기 위한 표시
+s/{YYYY-MM}.json               달별 요약본(Vercel판만)          읽기용 사본 — 원본 키에서 언제든 다시 만듭니다
 ```
 
 - 체크/해제는 `c/...`(한꺼번에)나 `q/...`(분량별) 키 하나를 쓰거나 지우는 것이라, 두 사람이 같은 순간에 눌러도 잃어버리는 값이 없습니다.
@@ -81,6 +110,9 @@ meta/init                      "1"                           기본 명단을 �
 - 셋 다 차면 서버가 `q/...` 키를 지우고 `c/...`만 남깁니다. 예전 버전이 남긴 `c/... = "1"`도 그대로 '다 읽음'으로 읽힙니다.
 - 해가 바뀌면 `c/2027-...`부터 새로 시작합니다(작년 체크는 그대로 보관).
 - 사진은 `p/` 키에 넣고, 새 사진을 올릴 때 2주가 지난 사진을 지웁니다.
+- **Vercel판**은 여기에 더해 달별 요약본 `s/{YYYY-MM}.json` 을 둡니다. 화면의 20초 새로고침이 서버에 부담(무료 한도)이 되지 않도록,
+  읽기는 요약본 하나만 읽고(get 1회), 쓰기가 있을 때만 요약본을 고칩니다. 요약본이 없거나 12시간이 지나면 위의 원본 키에서 다시 만듭니다.
+  두 사람이 같은 순간에 저장해도 `ifMatch`(ETag) 조건부 쓰기로 최신 요약본을 덮어쓰지 않고, 다시 읽어 같은 변경을 다시 적용합니다.
 
 ## API
 
@@ -130,8 +162,9 @@ python3 test/run_tests.py     # RESULT: PASS 여야 합니다
 ```
 
 `test/run_tests.py`는 ① 페이지 구조(66권 표·본문 주소 771개·연제교회 직링크), ② quickjs + DOM 스텁으로 실제 화면 스크립트 실행
-(체크·분량 알약·본문 링크·문구·달력·사진·이름 안전 표시·연결 끊김 재전송·로컬 폴백), ③ `state.mjs`를 Blob 스텁으로 실행해
-API 동작(동시 체크 덮어쓰기 없음, 분량별 `q/` 키, 명단 관리, 사진 크기/정리, 잘못된 입력)을 확인합니다.
+(체크·분량 알약·본문 링크·문구·달력·사진·이름 안전 표시·연결 끊김 재전송·로컬 폴백), ③ `netlify/functions/state.mjs`를 Blob 스텁으로 실행해
+Netlify API 동작, ④ `api/state.js`를 Vercel Blob 스텁으로 실행해 Vercel API 동작(요약본 읽기·원본 키 재생성·ETag 충돌 재시도·
+503 저장소 미연결·읽기 한 번에 목록 조회 0회)을 확인합니다.
 
 ## 알아 둘 점
 
