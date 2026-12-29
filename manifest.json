@@ -1,0 +1,33 @@
+{
+  "name": "1년 1독 매일성경",
+  "short_name": "1년 1독 매일성경",
+  "description": "연제교회 1년 1독 매일성경 — 체크·형광펜·묵상 메모를 내 기기에만 저장하는 무료 웹앱",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf5ea",
+  "theme_color": "#faf5ea",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
